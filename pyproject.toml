@@ -1,0 +1,14 @@
+[build-system]
+requires = []
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ski-resort-rank"
+version = "1.0.0"
+description = "Ski resort slope fine-ranking, grooming window reranking, and zone diversity scheduling"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+ski-resort-rank = "ski_resort_rank.cli:main"

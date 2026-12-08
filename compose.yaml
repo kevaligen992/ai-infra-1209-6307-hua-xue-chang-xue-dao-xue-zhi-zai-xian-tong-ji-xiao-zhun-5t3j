@@ -1,0 +1,21 @@
+services:
+  ski-resort-rank:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ski-resort-rank:local
+    container_name: ski-resort-rank-6307
+    ports:
+      - "18907:8000"
+    environment:
+      SKI_RANK_HOST: "0.0.0.0"
+      SKI_RANK_PORT: "8000"
+      SKI_RANK_DATA_DIR: "/var/lib/ski_resort_rank"
+      SKI_RANK_CONFIG_PATH: "/app/configs/slope_rank_defaults.json"
+      SKI_RANK_CLOSURE_PATH: "/app/configs/resort_closure_policies.json"
+    volumes:
+      - ski_rank_state:/var/lib/ski_resort_rank
+    restart: unless-stopped
+
+volumes:
+  ski_rank_state:

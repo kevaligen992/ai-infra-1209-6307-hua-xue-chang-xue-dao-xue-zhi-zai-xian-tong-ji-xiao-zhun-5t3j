@@ -1,0 +1,84 @@
+{
+  "normal_requests": [
+    {
+      "request_id": "REQ-WKND-01",
+      "skier_id": "SKR-1001",
+      "skill_level": "blue",
+      "gear_type": "snowboard",
+      "session_slot": "morning",
+      "max_wait_min": 12.0,
+      "target_elevation_m": 1750.0,
+      "target_pitch_deg": 18.0,
+      "requested_utc": "2026-12-06T01:30:00Z",
+      "preferred_zones": ["east_bowl", "terrain_park"],
+      "requested_slots": 8
+    },
+    {
+      "request_id": "REQ-WKND-02",
+      "skier_id": "SKR-1002",
+      "skill_level": "black",
+      "gear_type": "ski",
+      "session_slot": "morning",
+      "max_wait_min": 8.0,
+      "target_elevation_m": 2050.0,
+      "target_pitch_deg": 30.0,
+      "requested_utc": "2026-12-06T01:30:00Z",
+      "preferred_zones": ["north_wall", "glade_trees"],
+      "requested_slots": 8
+    },
+    {
+      "request_id": "REQ-WKND-03",
+      "skier_id": "SKR-1003",
+      "skill_level": "green",
+      "gear_type": "snowboard",
+      "session_slot": "night",
+      "max_wait_min": 15.0,
+      "target_elevation_m": 1550.0,
+      "target_pitch_deg": 10.0,
+      "requested_utc": "2026-12-06T11:30:00Z",
+      "preferred_zones": ["east_bowl", "terrain_park"],
+      "requested_slots": 6
+    }
+  ],
+  "degraded_requests": [
+    {
+      "request_id": "REQ-DEG-01",
+      "skier_id": "SKR-2001",
+      "skill_level": "高级黑道",
+      "gear_type": "单板",
+      "session_slot": "midday",
+      "max_wait_min": 240.0,
+      "target_elevation_m": 1920.0,
+      "target_pitch_deg": 26.0,
+      "requested_utc": "2026-12-06T02:15:00Z",
+      "preferred_zones": ["glade_trees", "unknown_sector"],
+      "requested_slots": 7
+    },
+    {
+      "request_id": "REQ-OOD-SUMMER",
+      "skier_id": "SKR-2002",
+      "skill_level": "blue",
+      "gear_type": "ski",
+      "session_slot": "morning",
+      "max_wait_min": 10.0,
+      "target_elevation_m": 1800.0,
+      "target_pitch_deg": 18.0,
+      "requested_utc": "2026-07-18T02:00:00Z",
+      "preferred_zones": ["east_bowl"],
+      "requested_slots": 6
+    },
+    {
+      "request_id": "REQ-OOD-ALTITUDE",
+      "skier_id": "SKR-2003",
+      "skill_level": "double_black",
+      "gear_type": "ski",
+      "session_slot": "morning",
+      "max_wait_min": 5.0,
+      "target_elevation_m": 9200.0,
+      "target_pitch_deg": 74.0,
+      "requested_utc": "2026-12-06T01:30:00Z",
+      "preferred_zones": ["north_wall"],
+      "requested_slots": 5
+    }
+  ]
+}

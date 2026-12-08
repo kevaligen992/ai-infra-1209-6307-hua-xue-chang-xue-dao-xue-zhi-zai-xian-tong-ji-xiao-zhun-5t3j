@@ -1,0 +1,41 @@
+{
+  "policy_name": "weekend_powder_default",
+  "feature_weights": {
+    "skill_match": 2.1,
+    "fresh_powder_z": 1.45,
+    "vertical_drop_z": 0.65,
+    "pitch_alignment": 0.85,
+    "wait_pressure": -1.35,
+    "gear_catwalk_penalty": -0.9,
+    "night_lit_bonus": 1.25,
+    "zone_affinity": 0.75
+  },
+  "calibration_temperature": 1.65,
+  "powder_freshness_half_life_hours": 6.0,
+  "powder_decay_boost": 0.42,
+  "closure_penalty_factor": 0.02,
+  "hard_drop_closed_slopes": true,
+  "zone_quota_shares": {
+    "east_bowl": 0.32,
+    "north_wall": 0.28,
+    "terrain_park": 0.22,
+    "glade_trees": 0.18
+  },
+  "difficulty_quota_shares": {
+    "green": 0.2,
+    "blue": 0.35,
+    "black": 0.3,
+    "double_black": 0.15
+  },
+  "sliding_window_zone_size": 2,
+  "sliding_window_max_same_zone": 1,
+  "sliding_window_difficulty_size": 3,
+  "sliding_window_max_same_difficulty": 2,
+  "ood_envelope": {
+    "min_elevation_m": 600.0,
+    "max_elevation_m": 4500.0,
+    "min_pitch_deg": 2.0,
+    "max_pitch_deg": 60.0,
+    "valid_season_months": [11, 12, 1, 2, 3, 4]
+  }
+}

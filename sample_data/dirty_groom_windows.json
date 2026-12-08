@@ -1,0 +1,48 @@
+{
+  "scenario": "degraded_closure_and_offset_telemetry",
+  "evaluation_utc": "2026-12-06T02:15:00Z",
+  "sensor_elevation_offset_m": 100000.0,
+  "constant_chairlift_wait_min": 7.5,
+  "closure_windows": [
+    {
+      "window_id": "DIRTY-CW-01",
+      "slope_id": "SL-NORTH-01",
+      "reason": "snowcat_grooming",
+      "start_utc": "2026-12-06T01:00:00Z",
+      "end_utc": "2026-12-06T02:15:00Z",
+      "severity": "hard_close"
+    },
+    {
+      "window_id": "DIRTY-CW-02",
+      "slope_id": "SL-NORTH-01",
+      "reason": "snowmaking_lance",
+      "start_utc": "2026-12-06T02:15:00Z",
+      "end_utc": "2026-12-06T03:00:00Z",
+      "severity": "soft_demote"
+    },
+    {
+      "window_id": "DIRTY-CW-REVERSED",
+      "slope_id": "SL-EAST-01",
+      "reason": "ridge_wind_hold",
+      "start_utc": "2026-12-06T05:00:00Z",
+      "end_utc": "2026-12-06T04:00:00Z",
+      "severity": "hard_close"
+    },
+    {
+      "window_id": "DIRTY-CW-NO-TZ",
+      "slope_id": "SL-PARK-01",
+      "reason": "rail_reshaping",
+      "start_utc": "2026-12-06T02:00:00",
+      "end_utc": "2026-12-06T03:00:00",
+      "severity": "hard_close"
+    },
+    {
+      "window_id": "DIRTY-CW-ACTIVE-WIND",
+      "slope_id": "SL-EAST-03",
+      "reason": "ridge_wind_hold",
+      "start_utc": "2026-12-06T02:00:00Z",
+      "end_utc": "2026-12-06T03:30:00Z",
+      "severity": "hard_close"
+    }
+  ]
+}
