@@ -16,6 +16,10 @@ from ski_resort_rank.ski_rank_journal import SkiRankJournalService
 from ski_resort_rank.skier_ctx_prep import SkierContextService
 from ski_resort_rank.slope_policy_vault import SlopePolicyVaultService
 from ski_resort_rank.slope_welford_norm import SlopeNormalizationService
+from ski_resort_rank.snow_calibration import (
+    SnowCalibrationService,
+    extract_calibration_binding,
+)
 from ski_resort_rank.zone_diversity_mix import ZoneDiversityMixService
 
 
@@ -74,6 +78,11 @@ class SkiResortPipelineRuntime:
         self.groom_reranker = GroomWindowRerankService(self.policy_vault)
         self.diversity_mixer = ZoneDiversityMixService(self.policy_vault)
         self.journal_service = SkiRankJournalService(self.policy_vault)
+        # Calibration is bound to the fixed on-disk slope catalog and the same policy vault.
+        self.snow_calibrator = SnowCalibrationService(
+            catalog_slopes=self.load_default_catalog(),
+            policy_vault=self.policy_vault,
+        )
 
     def load_default_catalog(self) -> list[dict[str, Any]]:
         catalog_path = self.project_root / "sample_data" / "slope_catalog.json"
@@ -87,6 +96,47 @@ class SkiResortPipelineRuntime:
     def load_dirty_scenario(self) -> dict[str, Any]:
         dirty_path = self.project_root / "sample_data" / "dirty_groom_windows.json"
         return json.loads(dirty_path.read_text(encoding="utf-8"))
+
+    def run_snow_calibration(
+        self,
+        observation_chunks: Sequence[Sequence[dict[str, Any]]],
+        retracted_batch_ids: Sequence[str] = (),
+        expected_version: int | None = None,
+        actor: str = "snow_calibration",
+        note: str = "snow_calibration_update",
+        close_each_chunk: bool = True,
+    ) -> dict[str, Any]:
+        """Stream fixed-catalog snow telemetry and publish a receipt-bound calibration revision.
+
+        Chunks may arrive out of order, in mixed units, or split arbitrarily; the fold state
+        is order- and unit-invariant and never retains raw observations.
+        """
+        ingest_notices: list[dict[str, Any]] = []
+        for chunk in observation_chunks:
+            notices = self.snow_calibrator.ingest_observations(
+                chunk,
+                close_after=close_each_chunk,
+            )
+            ingest_notices.extend(n.to_dict() for n in notices)
+        for batch_id in retracted_batch_ids:
+            ingest_notices.extend(
+                n.to_dict() for n in self.snow_calibrator.retract_batch(batch_id)
+            )
+
+        receipt, basis = self.snow_calibrator.publish_calibration(
+            expected_version=expected_version,
+            actor=actor,
+            note=note,
+        )
+        verification = self.snow_calibrator.verify_receipt(receipt)
+        return {
+            "status": "published",
+            "receipt": receipt.to_dict(),
+            "verification": verification,
+            "memory_telemetry": self.snow_calibrator.memory_telemetry(),
+            "calibration_basis": basis.to_dict(),
+            "ingest_notices": ingest_notices,
+        }
 
     def rank_pipeline(
         self,
@@ -191,6 +241,7 @@ class SkiResortPipelineRuntime:
                 "journal_mode": self.policy_vault.journal_mode(),
                 "storage_fallback": self.policy_vault.storage_fallback_info,
             },
+            "calibration_binding": extract_calibration_binding(active_policy),
             "context_summary": ctx_summary.to_dict(),
             "normalization": {
                 "slope_count": len(norm_result.vectors),
@@ -224,6 +275,7 @@ class SkiResortPipelineRuntime:
                 "journal_mode": self.policy_vault.journal_mode(),
                 "storage_fallback": self.policy_vault.storage_fallback_info,
             },
+            "calibration_binding": extract_calibration_binding(active),
             "registered_cache_modules": list(self.policy_vault.registered_modules()),
             "cache_telemetry": self.cache_telemetry(),
             "invalidation_events": [e.to_dict() for e in self.policy_vault.invalidation_history()],
@@ -263,6 +315,39 @@ def build_parser() -> argparse.ArgumentParser:
     p_rb.add_argument("--target-version", type=int, required=True, help="Historical policy version to restore.")
     p_rb.add_argument("--actor", default="cli_operator", help="Operator identity.")
     p_rb.add_argument("--note", default="cli_policy_rollback", help="Audit note.")
+
+    p_cal = sub.add_parser(
+        "snow-calibration-publish",
+        help="Stream fixed-catalog snow observations and publish a receipt-bound calibration revision.",
+    )
+    p_cal.add_argument(
+        "--observations-file",
+        required=True,
+        help="JSON file with a list of snow observations (or {'observations': [...]}).",
+    )
+    p_cal.add_argument(
+        "--expected-version",
+        type=int,
+        default=None,
+        help="Current expected policy version; defaults to the active version.",
+    )
+    p_cal.add_argument(
+        "--retract-batch",
+        action="append",
+        default=[],
+        help=(
+            "Retract an still-open batch id (repeatable). Closed batches release their retained "
+            "values to bound memory; retract those via observation objects with retracted=true "
+            "carrying the original reading. Retracted cells become audited gaps, never zeros."
+        ),
+    )
+    p_cal.add_argument(
+        "--keep-batches-open",
+        action="store_true",
+        help="Keep batch value maps open after ingest (default closes each file's chunks to bound memory).",
+    )
+    p_cal.add_argument("--actor", default="cli_calibration", help="Operator identity.")
+    p_cal.add_argument("--note", default="cli_snow_calibration", help="Audit note.")
 
     sub.add_parser("audit", help="Display active policy hash, cache stats, and journal summary.")
     return parser
@@ -393,6 +478,50 @@ def main(argv: Sequence[str] | None = None) -> int:
                 indent=2,
             )
         )
+        return 0
+
+    if args.command == "snow-calibration-publish":
+        raw_loaded = json.loads(Path(args.observations_file).read_text(encoding="utf-8"))
+        if isinstance(raw_loaded, dict):
+            observations = raw_loaded.get("observations")
+            chunks = raw_loaded.get("chunks")
+            if isinstance(chunks, list) and chunks:
+                observation_chunks = [
+                    chunk if isinstance(chunk, list) else [chunk] for chunk in chunks
+                ]
+            else:
+                observation_chunks = [observations if isinstance(observations, list) else [raw_loaded]]
+        elif isinstance(raw_loaded, list):
+            observation_chunks = [raw_loaded]
+        else:
+            observation_chunks = [[raw_loaded]]
+        try:
+            output = runtime.run_snow_calibration(
+                observation_chunks=observation_chunks,
+                retracted_batch_ids=args.retract_batch,
+                expected_version=args.expected_version,
+                actor=args.actor,
+                note=args.note,
+                close_each_chunk=not args.keep_batches_open,
+            )
+        except StalePolicyVersionError as exc:
+            print(
+                json.dumps(
+                    {
+                        "error": exc.reason_code,
+                        "message": str(exc),
+                        "expected_version": exc.expected_version,
+                        "actual_version": exc.actual_version,
+                    },
+                    ensure_ascii=False,
+                    indent=2,
+                )
+            )
+            return 2
+        except (ValueError, KeyError, TypeError) as exc:
+            print(json.dumps({"error": "CALIBRATION_INPUT_ERROR", "message": str(exc)}, ensure_ascii=False))
+            return 3
+        print(json.dumps(output, ensure_ascii=False, indent=2))
         return 0
 
     if args.command == "audit":

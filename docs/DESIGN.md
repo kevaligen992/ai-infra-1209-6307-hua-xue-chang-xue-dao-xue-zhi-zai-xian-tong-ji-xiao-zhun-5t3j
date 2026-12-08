@@ -14,7 +14,7 @@
 
 ## 2. 模块划分与依赖拓扑
 
-系统拆分为 7 个物理隔离的领域子包与 1 个轻量化核心持久化层，严格遵循单向有向无环图（DAG），跨模块调用仅经各子包公开契约（`contracts.py`）与服务门面（`service.py` / `__init__.py`）：
+系统拆分为 8 个物理隔离的领域子包与 1 个轻量化核心持久化层，严格遵循单向有向无环图（DAG），跨模块调用仅经各子包公开契约（`contracts.py`）与服务门面（`service.py` / `__init__.py`）：
 
 ```
 core/resort_wal_store.py  (SQLite WAL 乐观锁台账 + 原子 JSON 落盘 + 只读目录降级)
@@ -22,16 +22,19 @@ core/resort_wal_store.py  (SQLite WAL 乐观锁台账 + 原子 JSON 落盘 + 只
          │
 slope_policy_vault (策略发布/回滚/规范哈希/失效订阅)
          ▲
-         ├───────────────────┬─────────────────────┬──────────────────────┐
-skier_ctx_prep (雪友上下文)  │                     │                      │
-slope_welford_norm (在线标准化)                    │                      │
-         ▲                   │                     │                      │
-         └──────► powder_fine_ranker (精排打分/校准/拒识)                  │
-                             ▲                     │                      │
-                             └──► groom_window_rerank (封道窗/衰减/批一致) │
-                                         ▲         │                      │
+         ├───────────────────────────┬──────────────────────┐
+snow_calibration (固定目录流式积雪校准/缺口审计/回执发布)    │
+         └───────────────────────────┤                      │
+                                     │                      │
+skier_ctx_prep (雪友上下文)          │                      │
+slope_welford_norm (在线标准化)      │                      │
+         ▲                           │                      │
+         └──────► powder_fine_ranker (精排打分/校准/拒识)    │
+                             ▲       │                      │
+                             └──► groom_window_rerank (封道窗/衰减/批一致)
+                                         ▲                  │
                                          └──► zone_diversity_mix (打散/配额)
-                                                   ▲                      │
+                                                   ▲        │
                                                    └──► ski_rank_journal (终排审计归档)
 ```
 
@@ -45,6 +48,7 @@ slope_welford_norm (在线标准化)                    │                     
 4. **封道时间窗、粉雪衰减与批一致性（`groom_window_rerank`）**：以严格半开 UTC 时间区间 $[start, end)$ 判定压雪/造雪/大风封道状态，相邻时间段零冲突；依据距最近压雪或降雪时间计算指数新鲜度加权；批量拼装推理时对每个请求保持严格隔离掩码，确保单条推理与多条拼批得分一致。
 5. **雪区打散与配额分摊（`zone_diversity_mix`）**：按最大余额法将目标推荐槽位精确守恒分摊至各雪区与难度桶，并采用滑动窗口重排消除相邻雪区连屏与难度堆积。
 6. **策略版本管理与缓存联动（`slope_policy_vault` + `ski_rank_journal`）**：使用 SQLite WAL 模式与 `BEGIN IMMEDIATE` 事务执行乐观锁版本号校验；策略发布或回滚后基于规范 JSON 载荷重算 `config_hash`，向精排、重排、审计归档三层广播失效通知；审计单通过临时文件加 `os.replace` 原子落盘，目标目录不可写时自动降级到系统临时目录。
+7. **固定目录流式积雪校准与回执发布（`snow_calibration`）**：以固定雪道目录为唯一合法雪道集合，对粉雪厚度、基站海拔、排队时长三个指标做量纲归一后的增量/减量 Welford 折叠；在途批次支持 last-write-wins 替换与精确撤回，关闭批次立即释放保留值，使折叠状态只与目录规模绑定而与观测条数无关。迟到/撤回/未上报格子登记为缺口且不补零，雪区雪质按有效覆盖率聚合。校准依据经现有 `publish_policy` 乐观锁入口写入 `snow_calibration` 载荷键，回执携带依据摘要与内存计量，线上评分响应与健康检查暴露同一依据指纹，支持独立重算复核；回滚后回执与线上策略必须对应同一版本哈希。
 
 ## 4. 容错降级与运维约束
 
@@ -55,5 +59,5 @@ slope_welford_norm (在线标准化)                    │                     
 
 ## 5. 测试验证体系
 
-- **单元测试**：7 个业务子包各有独立测试模块（`tests/test_<subpackage>.py`），不共用测试函数，覆盖边界值、数值稳定、并发乐观锁、时间窗开闭边界、配额守恒、批一致与缓存失效。
-- **端到端集成测试**：`tests/test_end_to_end.py` 验证完整流水线、CLI 子命令（`demo` / `degraded` / `policy-publish` / `policy-rollback` / `audit`）、本地 HTTP 服务实测、策略热更新跨模块传播、只读目录降级以及幂等重放。
+- **单元测试**：8 个业务子包各有独立测试模块（`tests/test_<subpackage>.py`），不共用测试函数，覆盖边界值、数值稳定、并发乐观锁、时间窗开闭边界、配额守恒、批一致与缓存失效；`test_snow_calibration.py` 额外覆盖固定目录拒绝、量纲/乱序/分批不变性、撤回精确反向、缺口不补零与 10 倍观测量内存上限。
+- **端到端集成测试**：`tests/test_end_to_end.py` 与 `tests/test_snow_calibration_e2e.py` 验证完整流水线、CLI 子命令（`demo` / `degraded` / `rank` / `policy-publish` / `policy-rollback` / `snow-calibration-publish` / `audit`）、本地 HTTP 服务实测、校准回执与线上评分指纹核对、策略热更新跨模块传播、只读目录降级以及幂等重放。

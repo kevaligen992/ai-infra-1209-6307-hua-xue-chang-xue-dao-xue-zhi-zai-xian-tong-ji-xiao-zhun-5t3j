@@ -12,6 +12,7 @@ from urllib.parse import urlparse
 
 from ski_resort_rank.cli import SkiResortPipelineRuntime
 from ski_resort_rank.core.resort_wal_store import StalePolicyVersionError
+from ski_resort_rank.snow_calibration import extract_calibration_binding
 
 ROUTES_CATALOG: list[dict[str, str]] = [
     {"method": "GET", "path": "/healthz", "description": "Service liveness and active policy hash"},
@@ -19,6 +20,11 @@ ROUTES_CATALOG: list[dict[str, str]] = [
     {"method": "POST", "path": "/api/slopes/rank", "description": "Fine-rank, closure-rerank, and zone-mix ski slopes"},
     {"method": "POST", "path": "/api/policy/publish", "description": "Publish ranking policy revision with optimistic lock"},
     {"method": "POST", "path": "/api/policy/rollback", "description": "Rollback ranking policy to historical revision"},
+    {
+        "method": "POST",
+        "path": "/api/calibration/publish",
+        "description": "Stream fixed-catalog snow observations and publish receipt-bound calibration",
+    },
     {"method": "GET", "path": "/api/audit/journal", "description": "Inspect policy-bound audit journal summary and caches"},
 ]
 
@@ -81,6 +87,7 @@ class SkiResortRequestHandler(BaseHTTPRequestHandler):
                     "short_hash": policy.short_hash,
                     "journal_mode": runtime.policy_vault.journal_mode(),
                     "registered_cache_modules": list(runtime.policy_vault.registered_modules()),
+                    "calibration_binding": extract_calibration_binding(policy),
                 },
             )
             return
@@ -120,6 +127,10 @@ class SkiResortRequestHandler(BaseHTTPRequestHandler):
 
         if path == "/api/policy/rollback":
             self._handle_policy_rollback(runtime, body)
+            return
+
+        if path == "/api/calibration/publish":
+            self._handle_calibration_publish(runtime, body)
             return
 
         self._send_json(
@@ -246,6 +257,60 @@ class SkiResortRequestHandler(BaseHTTPRequestHandler):
                 "cache_telemetry": runtime.cache_telemetry(),
             },
         )
+
+    def _handle_calibration_publish(self, runtime: SkiResortPipelineRuntime, body: dict[str, Any]) -> None:
+        chunks = body.get("chunks")
+        observations = body.get("observations")
+        if isinstance(chunks, list) and chunks:
+            observation_chunks = [
+                list(chunk) if isinstance(chunk, (list, tuple)) else [chunk] for chunk in chunks
+            ]
+        elif isinstance(observations, list) and observations:
+            observation_chunks = [observations]
+        else:
+            self._send_json(
+                HTTPStatus.BAD_REQUEST,
+                {
+                    "error": "MISSING_OBSERVATIONS",
+                    "message": "Provide a non-empty 'observations' list or a 'chunks' list of batches.",
+                },
+            )
+            return
+        retracted = body.get("retract_batches") or []
+        if not isinstance(retracted, list) or not all(isinstance(x, str) for x in retracted):
+            self._send_json(
+                HTTPStatus.BAD_REQUEST,
+                {"error": "INVALID_RETRACT_BATCHES", "message": "'retract_batches' must be a list of batch ids."},
+            )
+            return
+        expected_version = body.get("expected_version")
+        try:
+            result = runtime.run_snow_calibration(
+                observation_chunks=observation_chunks,
+                retracted_batch_ids=retracted,
+                expected_version=int(expected_version) if expected_version is not None else None,
+                actor=str(body.get("actor") or "http_calibration"),
+                note=str(body.get("note") or "http_snow_calibration"),
+                close_each_chunk=not bool(body.get("keep_batches_open", False)),
+            )
+        except StalePolicyVersionError as exc:
+            self._send_json(
+                HTTPStatus.CONFLICT,
+                {
+                    "error": exc.reason_code,
+                    "message": str(exc),
+                    "expected_version": exc.expected_version,
+                    "actual_version": exc.actual_version,
+                },
+            )
+            return
+        except (ValueError, KeyError, TypeError) as exc:
+            self._send_json(
+                HTTPStatus.BAD_REQUEST,
+                {"error": "CALIBRATION_INPUT_ERROR", "message": str(exc)},
+            )
+            return
+        self._send_json(HTTPStatus.OK, result)
 
 
 def create_server(

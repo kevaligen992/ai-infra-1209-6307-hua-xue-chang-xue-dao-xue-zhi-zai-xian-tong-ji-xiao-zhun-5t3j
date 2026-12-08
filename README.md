@@ -14,6 +14,7 @@
 | `src/ski_resort_rank/zone_diversity_mix` | 东坡/北壁/公园/林间雪区与难度滑动窗口防连屏打散，最大余额法精确配额守恒分摊 |
 | `src/ski_resort_rank/groom_window_rerank` | 压雪/造雪/大风封道半开 UTC 时间窗强降权裁剪、粉雪新鲜度衰减加权与动态批拼装一致性 |
 | `src/ski_resort_rank/slope_policy_vault` | SQLite WAL 乐观锁权重/封道策略发布、回滚与规范载荷哈希缓存失效广播 |
+| `src/ski_resort_rank/snow_calibration` | 固定雪道目录流式积雪遥测校准：量纲/乱序/分批不变的 Welford 统计、撤回与迟到缺口审计、跨区雪质聚合及回执可核对发布 |
 | `src/ski_resort_rank/ski_rank_journal` | 终排单装配、雪区连屏与封道合规核验、策略绑定缓存与原子 JSON 归档 |
 
 ## 本地快速启动
@@ -49,15 +50,17 @@ curl -s http://127.0.0.1:18907/routes
 - `rank`：按指定请求文件、雪道目录、评估 UTC 时间戳与配额槽位数执行重排。
 - `policy-publish`：使用 `expected_version` 乐观锁发布新版本重排策略并刷新下游缓存。
 - `policy-rollback`：回滚至历史策略版本并触发全局策略哈希失效。
-- `audit`：输出当前策略版本、缓存失效计数与最近一次终排单审计摘要。
+- `snow-calibration-publish`：从固定雪道目录流式折叠积雪观测（支持混量纲、乱序分批、撤回），经现有乐观锁发布入口写入校准依据并返回可核对发布回执。
+- `audit`：输出当前策略版本、缓存失效计数、校准依据指纹与最近一次终排单审计摘要。
 
 ## HTTP API 端点
 
-- `GET /healthz`：健康检查与当前激活策略版本/哈希状态。
+- `GET /healthz`：健康检查与当前激活策略版本/哈希状态（含校准依据绑定指纹）。
 - `GET /routes`：服务路由与可用操作清单。
-- `POST /api/slopes/rank`：执行单条或批量雪友请求的雪道精排、封道重排与雪区打散。
+- `POST /api/slopes/rank`：执行单条或批量雪友请求的雪道精排、封道重排与雪区打散（响应含 `calibration_binding` 依据指纹）。
 - `POST /api/policy/publish`：基于乐观锁版本号发布新策略快照。
 - `POST /api/policy/rollback`：回滚到目标历史策略版本。
+- `POST /api/calibration/publish`：流式接收积雪观测批次并发布带回执的校准修订；过期 `expected_version` 返回 409。
 - `GET /api/audit/journal`：读取当前策略绑定的终排审计日志摘要。
 
 ## 文档索引

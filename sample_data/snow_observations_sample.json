@@ -1,0 +1,85 @@
+{
+  "scenario": "weekend_storm_calibration",
+  "catalog_digest_note": "All slope_ids must exist in sample_data/slope_catalog.json; unknown ids are rejected and audited.",
+  "chunks": [
+    [
+      {
+        "batch_id": "storm-2026-12-06-alpha",
+        "slope_id": "SL-EAST-01",
+        "metric": "fresh_powder_cm",
+        "value": 240.0,
+        "unit": "mm",
+        "observed_utc": "2026-12-06T01:00:00Z"
+      },
+      {
+        "batch_id": "storm-2026-12-06-alpha",
+        "slope_id": "SL-EAST-01",
+        "metric": "base_elevation_m",
+        "value": 1.68,
+        "unit": "km",
+        "observed_utc": "2026-12-06T01:00:00Z"
+      },
+      {
+        "batch_id": "storm-2026-12-06-alpha",
+        "slope_id": "SL-EAST-01",
+        "metric": "chairlift_wait_min",
+        "value": 360.0,
+        "unit": "s",
+        "observed_utc": "2026-12-06T01:00:00Z"
+      },
+      {
+        "batch_id": "storm-2026-12-06-alpha",
+        "slope_id": "SL-EAST-02",
+        "metric": "fresh_powder_cm",
+        "value": 12.0,
+        "unit": "cm",
+        "observed_utc": "2026-12-06T01:00:00Z"
+      },
+      {
+        "batch_id": "storm-2026-12-06-alpha",
+        "slope_id": "SL-EAST-02",
+        "metric": "chairlift_wait_min",
+        "value": 4.0,
+        "unit": "min",
+        "observed_utc": "2026-12-06T01:00:00Z"
+      }
+    ],
+    [
+      {
+        "batch_id": "storm-2026-12-06-beta",
+        "slope_id": "SL-EAST-01",
+        "metric": "fresh_powder_cm",
+        "value": 26.0,
+        "unit": "cm",
+        "observed_utc": "2026-12-06T02:00:00Z"
+      },
+      {
+        "batch_id": "storm-2026-12-06-beta",
+        "slope_id": "SL-EAST-02",
+        "metric": "fresh_powder_cm",
+        "value": 14.0,
+        "unit": "cm",
+        "observed_utc": "2026-12-06T02:00:00Z"
+      },
+      {
+        "batch_id": "storm-2026-12-06-beta",
+        "slope_id": "SL-EAST-02",
+        "metric": "chairlift_wait_min",
+        "value": 5.0,
+        "unit": "min",
+        "observed_utc": "2026-12-06T02:00:00Z"
+      }
+    ],
+    [
+      {
+        "batch_id": "storm-2026-12-06-alpha",
+        "slope_id": "SL-EAST-02",
+        "metric": "chairlift_wait_min",
+        "value": 4.0,
+        "unit": "min",
+        "observed_utc": "2026-12-06T01:00:00Z",
+        "retracted": true
+      }
+    ]
+  ]
+}

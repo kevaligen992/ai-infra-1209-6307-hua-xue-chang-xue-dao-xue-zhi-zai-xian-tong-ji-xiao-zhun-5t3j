@@ -73,6 +73,25 @@ $$\max_i \left|s_i^{(1)} - s_i^{(N)}\right| < 10^{-6}$$
 3. 剩余槽位 $R = S - \sum_b a_b$ 按 $(r_b \text{ 降序}, w_b \text{ 降序}, b \text{ 字典序升序})$ 依次加 $1$。
 满足严格守恒 $\sum_b a_b = S$。
 
+### 2.6 固定雪道目录的流式积雪校准
+校准只接受目录内 `slope_id`；目录外观测被拒绝并记录 `CALIB_UNKNOWN_SLOPE_IGNORED`，绝不创建目录外条目。目录摘要 `catalog_digest` 与每次校准依据摘要 `basis_digest` 均按第 3 节规范 JSON 哈希计算。
+
+**量纲不变性**：每条观测在进入累加器前按精确换算因子转换到规范单位（粉雪厚度 cm、基站海拔 m、排队时长 min；支持 mm/m/in、km/ft、s/h 等别名）。换算先于任何统计运算，因此同一批观测换量纲送达不改变任何统计量。
+
+**顺序与分批不变性**：每个（雪道 × 指标）格子维护一个增量/减量 Welford 累加器。在途批次内重复读数按 last-write-wins 先做反向更新；同一值集合无论乱序、拆批或补齐后送达，格子统计与 `basis_digest` 完全一致。撤回事件对在途批次用保留原值精确反向；对已关闭批次（保留值已释放以约束内存）使用撤回事件携带的原始读数执行减量 Welford：
+$$\mu_{n-1} = \mu_n - \frac{x - \mu_n}{n-1}, \quad M_{2,n-1} = M_{2,n} - (x - \mu_n)(x - \mu_{n-1})$$
+
+**内存边界**：折叠状态规模为 $O(|\text{catalog}| \times |\text{metrics}|)$，与累计观测条数 $N$ 无关；在途批次值映射在批次关闭后立即释放。观测条数扩大 10 倍时，折叠状态峰值内存不超过原基线的 2 倍（回执 `peak_state_bytes` / `baseline_state_bytes` 计量）。
+
+**缺口与跨区雪质**：迟到（`LATE_OBSERVATION_GAP`）、撤回（`OBSERVATION_RETRACTED`）与从未上报（`OBSERVATION_NEVER_REPORTED`）的格子登记为缺口，绝不补零。雪区雪质聚合只统计有有效观测的雪道，并同时给出 `slope_coverage` 与 `missing_slope_ids`；因此迟到或撤回造成的缺口在跨区比较中不可能被计为雪质下滑。
+
+### 2.7 校准发布回执与评分依据绑定
+校准依据通过现有策略发布入口（第 3 节乐观锁协议）写入载荷键 `snow_calibration`。发布回执 `CalibrationPublishReceipt` 与线上评分必须可双向核对：
+- 回执携带 `policy_version`、`config_hash`、`basis_digest`、`catalog_digest`、批次清单、接受/撤回计数、缺口数与内存计量；
+- 线上评分响应与 `/healthz` 暴露同一策略快照内的 `calibration_binding`；
+- 复核函数重算策略哈希与依据摘要（依据摘要覆盖除 `basis_digest` 自身外的全部依据字段），全部一致才判定 `verified=true`；
+- 并发换版携带过期版本号时返回 `STALE_POLICY_VERSION`，回滚后线上策略与回执必须对应同一 `config_hash`，否则核对失败。
+
 ## 3. 策略哈希与乐观锁协议
 
 - `config_hash`：对策略载荷字典执行 `json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)` 后取 SHA-256 十六进制摘要（前 16 位短标识与完整 64 位摘要并存）。
@@ -94,3 +113,10 @@ $$\max_i \left|s_i^{(1)} - s_i^{(N)}\right| < 10^{-6}$$
 | `ZONE_STREAK_BROKEN` | `zone_diversity_mix` | 滑动窗口触发雪区防连屏替换 |
 | `STALE_POLICY_VERSION` | `slope_policy_vault` | 策略写入版本号过旧，乐观锁拒绝 |
 | `STORAGE_READONLY_FALLBACK` | `core/resort_wal_store` | 目标路径不可写，自动降级至临时目录 |
+| `CALIB_UNKNOWN_SLOPE_IGNORED` | `snow_calibration` | 观测雪道不在固定目录内，已拒绝并审计 |
+| `CALIB_DUPLICATE_LAST_WRITE_WINS` | `snow_calibration` | 在途批次内重复读数，旧值反向移除后取最新值 |
+| `LATE_OBSERVATION_GAP` | `snow_calibration` | 批次关闭后迟到读数被排除，格子按缺口处理而非补零 |
+| `OBSERVATION_RETRACTED` | `snow_calibration` | 观测被撤回，贡献精确移除并登记缺口，跨区比较不计雪质下滑 |
+| `OBSERVATION_NEVER_REPORTED` | `snow_calibration` | 目录格子在依据截止时仍无任何读数 |
+| `CALIB_MALFORMED_VALUE_IGNORED` | `snow_calibration` | 非有限值、未知指标等畸形观测被拒绝 |
+| `CALIB_UNKNOWN_UNIT_DEFAULTED` | `snow_calibration` | 未识别量纲按规范单位处理并审计 |
